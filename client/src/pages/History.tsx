@@ -31,17 +31,28 @@ export default function History() {
     queryFn: async () => {
       if (!user) return [];
       
-      const scansQuery = query(
-        collection(db, 'nutritionScans'),
-        where('userId', '==', user.id),
-        orderBy('scannedAt', 'desc')
-      );
-      
-      const snapshot = await getDocs(scansQuery);
-      return snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as NutritionScan[];
+      try {
+        // Try Firestore first
+        const scansQuery = query(
+          collection(db, 'nutritionScans'),
+          where('userId', '==', user.id),
+          orderBy('scannedAt', 'desc')
+        );
+        
+        const snapshot = await getDocs(scansQuery);
+        return snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        })) as NutritionScan[];
+      } catch (firestoreError) {
+        console.warn('Firestore unavailable, using localStorage:', firestoreError);
+        
+        // Fallback to localStorage
+        const localScans = JSON.parse(localStorage.getItem('nutritionScans') || '[]');
+        return localScans
+          .filter((scan: any) => scan.userId === user.id)
+          .sort((a: any, b: any) => new Date(b.scannedAt).getTime() - new Date(a.scannedAt).getTime()) as NutritionScan[];
+      }
     },
     enabled: !!user,
   });
@@ -50,12 +61,19 @@ export default function History() {
     if (!user || !scanHistory) return;
     
     try {
-      // Delete all scans for this user
-      const deletePromises = scanHistory.map(scan => 
-        deleteDoc(doc(db, 'nutritionScans', scan.id))
-      );
+      try {
+        // Try to delete from Firestore first
+        const deletePromises = scanHistory.map(scan => 
+          deleteDoc(doc(db, 'nutritionScans', scan.id))
+        );
+        await Promise.all(deletePromises);
+      } catch (firestoreError) {
+        // Fallback to localStorage clearing
+        const localScans = JSON.parse(localStorage.getItem('nutritionScans') || '[]');
+        const otherUserScans = localScans.filter((scan: any) => scan.userId !== user.id);
+        localStorage.setItem('nutritionScans', JSON.stringify(otherUserScans));
+      }
       
-      await Promise.all(deletePromises);
       refetch();
       toast({ title: "Success", description: "History cleared successfully" });
     } catch (error) {

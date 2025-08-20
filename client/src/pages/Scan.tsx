@@ -64,8 +64,9 @@ export default function Scan() {
       const productName = extractProductName(extractedText);
       const aiSummary = await getAISummary(productName, nutritionData, healthAnalysis);
 
-      // Save to Firestore
-      await addDoc(collection(db, 'nutritionScans'), {
+      // Create scan data
+      const scanData = {
+        id: `scan_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         userId: user.id,
         productName,
         ocrText: extractedText,
@@ -75,7 +76,28 @@ export default function Scan() {
           aiSummary,
         },
         scannedAt: new Date().toISOString(),
-      });
+      };
+
+      // Try to save to Firestore, fallback to localStorage
+      try {
+        await addDoc(collection(db, 'nutritionScans'), scanData);
+      } catch (firestoreError) {
+        console.warn('Firestore unavailable, saving to localStorage:', firestoreError);
+        
+        // Save to localStorage as backup
+        const existingScans = JSON.parse(localStorage.getItem('nutritionScans') || '[]');
+        existingScans.unshift(scanData);
+        // Keep only last 50 scans to prevent storage bloat
+        if (existingScans.length > 50) {
+          existingScans.splice(50);
+        }
+        localStorage.setItem('nutritionScans', JSON.stringify(existingScans));
+        
+        toast({ 
+          title: "Scan Saved Locally", 
+          description: "Scan saved to device storage (Firestore unavailable)"
+        });
+      }
 
       // Navigate to results with data
       setLocation('/results', { 

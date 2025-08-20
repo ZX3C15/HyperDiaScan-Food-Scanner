@@ -30,25 +30,45 @@ export default function Dashboard() {
     queryFn: async () => {
       if (!user) return [];
       
-      const scansQuery = query(
-        collection(db, 'nutritionScans'),
-        where('userId', '==', user.id),
-        orderBy('scannedAt', 'desc'),
-        limit(3)
-      );
-      
-      const snapshot = await getDocs(scansQuery);
-      return snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as NutritionScan[];
+      try {
+        // Try Firestore first
+        const scansQuery = query(
+          collection(db, 'nutritionScans'),
+          where('userId', '==', user.id),
+          orderBy('scannedAt', 'desc'),
+          limit(3)
+        );
+        
+        const snapshot = await getDocs(scansQuery);
+        return snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        })) as NutritionScan[];
+      } catch (firestoreError) {
+        console.warn('Firestore unavailable, using localStorage:', firestoreError);
+        
+        // Fallback to localStorage
+        const localScans = JSON.parse(localStorage.getItem('nutritionScans') || '[]');
+        return localScans
+          .filter((scan: any) => scan.userId === user.id)
+          .slice(0, 3) as NutritionScan[];
+      }
     },
     enabled: !!user,
   });
 
   const handleDeleteScan = async (scanId: string) => {
     try {
-      await deleteDoc(doc(db, 'nutritionScans', scanId));
+      // Try to delete from Firestore first
+      try {
+        await deleteDoc(doc(db, 'nutritionScans', scanId));
+      } catch (firestoreError) {
+        // Fallback to localStorage deletion
+        const localScans = JSON.parse(localStorage.getItem('nutritionScans') || '[]');
+        const updatedScans = localScans.filter((scan: any) => scan.id !== scanId);
+        localStorage.setItem('nutritionScans', JSON.stringify(updatedScans));
+      }
+      
       refetch();
       toast({ title: "Success", description: "Scan deleted successfully" });
     } catch (error) {
