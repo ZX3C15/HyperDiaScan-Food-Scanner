@@ -28,10 +28,15 @@ export default function Dashboard() {
   const { data: recentScans, refetch } = useQuery({
     queryKey: ['recentScans', user?.id],
     queryFn: async () => {
-      if (!user) return [];
+      console.log('🔍 [Dashboard] Fetching recent scans for user:', user?.id);
+      if (!user) {
+        console.log('⚠️ [Dashboard] No user found, returning empty array');
+        return [];
+      }
       
       try {
         // Try Firestore first
+        console.log('📊 [Dashboard] Attempting Firestore query for user:', user.id);
         const scansQuery = query(
           collection(db, 'nutritionScans'),
           where('userId', '==', user.id),
@@ -40,18 +45,29 @@ export default function Dashboard() {
         );
         
         const snapshot = await getDocs(scansQuery);
-        return snapshot.docs.map(doc => ({
+        console.log('✅ [Dashboard] Firestore query successful, found', snapshot.docs.length, 'scans');
+        const firestoreScans = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
         })) as NutritionScan[];
-      } catch (firestoreError) {
-        console.warn('Firestore unavailable, using localStorage:', firestoreError);
+        console.log('📋 [Dashboard] Returning Firestore scans:', firestoreScans);
+        return firestoreScans;
+      } catch (firestoreError: any) {
+        console.error('❌ [Dashboard] Firestore error details:', {
+          message: firestoreError.message,
+          code: firestoreError.code,
+          name: firestoreError.name,
+          stack: firestoreError.stack
+        });
+        console.warn('⚠️ [Dashboard] Firestore unavailable, using localStorage:', firestoreError);
         
         // Fallback to localStorage
         const localScans = JSON.parse(localStorage.getItem('nutritionScans') || '[]');
-        return localScans
+        const filteredScans = localScans
           .filter((scan: any) => scan.userId === user.id)
           .slice(0, 3) as NutritionScan[];
+        console.log('💾 [Dashboard] Returning localStorage scans:', filteredScans.length, 'scans');
+        return filteredScans;
       }
     },
     enabled: !!user,

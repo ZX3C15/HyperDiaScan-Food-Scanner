@@ -3,27 +3,56 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/BottomNavigation';
 import { ArrowLeft, AlertTriangle, Clock, Droplets } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+interface AnalysisData {
+  productName: string;
+  nutritionData: {
+    sodium?: number;
+    sugar?: number;
+    totalCarbs?: number;
+    totalFat?: number;
+  };
+  healthAnalysis: {
+    overallRating: 'good' | 'caution' | 'warning';
+    sodiumRisk: 'low' | 'moderate' | 'high';
+    sugarRisk: 'low' | 'moderate' | 'high';
+    carbRisk: 'low' | 'moderate' | 'high';
+    aiSummary?: string;
+  };
+}
 
 export default function Results() {
   const [, setLocation] = useLocation();
+  const [analysisData, setAnalysisData] = useState<AnalysisData | null>(null);
 
-  // In a real app, this would come from navigation state or query params
-  const analysisData = {
-    productName: "Granola Bar",
-    nutritionData: {
-      sodium: 780,
-      sugar: 12,
-      totalCarbs: 28,
-      totalFat: 7,
-    },
-    healthAnalysis: {
-      overallRating: 'caution' as const,
-      sodiumRisk: 'high' as const,
-      sugarRisk: 'moderate' as const,
-      carbRisk: 'moderate' as const,
-      aiSummary: "This granola bar contains 780mg of sodium (33% of daily value), which exceeds recommended limits for individuals managing hypertension. The sugar content of 12g per serving is moderate but should be monitored for diabetes management. Consider choosing low-sodium alternatives or consuming smaller portions."
+  useEffect(() => {
+    // Try to get data from navigation state or sessionStorage
+    const navState = (window.history.state as any)?.state;
+    if (navState && navState.productName) {
+      setAnalysisData(navState);
+    } else {
+      // Fallback to sessionStorage or redirect to scan
+      const savedData = sessionStorage.getItem('analysisResults');
+      if (savedData) {
+        setAnalysisData(JSON.parse(savedData));
+      } else {
+        // No data available, redirect to scan
+        setLocation('/scan');
+        return;
+      }
     }
-  };
+  }, [setLocation]);
+
+  if (!analysisData) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-gray-500">Loading analysis results...</p>
+        </div>
+      </div>
+    );
+  }
 
   const getRatingIcon = (rating: string) => {
     switch (rating) {
@@ -111,8 +140,7 @@ export default function Results() {
               <p className={`font-medium ${getRatingColor(analysisData.healthAnalysis.overallRating)}`}>
                 {analysisData.healthAnalysis.overallRating === 'good' ? 'Good Choice' :
                  analysisData.healthAnalysis.overallRating === 'caution' ? 'Moderate Risk - Use with Caution' :
-                 analysisData.healthAnalysis.overallRating === 'warning' ? 'High Risk - Not Recommended' :
-                 'Unknown Risk Level'}
+                 'High Risk - Not Recommended'}
               </p>
             </div>
             
@@ -122,7 +150,7 @@ export default function Results() {
                 AI Analysis Summary
               </h3>
               <p className={`text-sm leading-relaxed ${getRatingColor(analysisData.healthAnalysis.overallRating).replace('-600', '-700')}`}>
-                {analysisData.healthAnalysis.aiSummary}
+                {analysisData.healthAnalysis.aiSummary || 'AI analysis temporarily unavailable. Manual nutrition analysis shows the breakdown above.'}
               </p>
             </div>
           </CardContent>

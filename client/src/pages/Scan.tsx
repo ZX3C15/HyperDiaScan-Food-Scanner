@@ -99,13 +99,17 @@ export default function Scan() {
         });
       }
 
+      // Save data to sessionStorage as backup
+      const analysisResults = {
+        productName, 
+        nutritionData, 
+        healthAnalysis: { ...healthAnalysis, aiSummary }
+      };
+      sessionStorage.setItem('analysisResults', JSON.stringify(analysisResults));
+      
       // Navigate to results with data
       setLocation('/results', { 
-        state: { 
-          productName, 
-          nutritionData, 
-          healthAnalysis: { ...healthAnalysis, aiSummary } 
-        } 
+        state: analysisResults
       });
       
     } catch (error) {

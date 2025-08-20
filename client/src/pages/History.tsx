@@ -29,10 +29,15 @@ export default function History() {
   const { data: scanHistory, refetch } = useQuery({
     queryKey: ['scanHistory', user?.id],
     queryFn: async () => {
-      if (!user) return [];
+      console.log('🔍 [History] Fetching scan history for user:', user?.id);
+      if (!user) {
+        console.log('⚠️ [History] No user found, returning empty array');
+        return [];
+      }
       
       try {
         // Try Firestore first
+        console.log('📊 [History] Attempting Firestore query for user:', user.id);
         const scansQuery = query(
           collection(db, 'nutritionScans'),
           where('userId', '==', user.id),
@@ -40,18 +45,29 @@ export default function History() {
         );
         
         const snapshot = await getDocs(scansQuery);
-        return snapshot.docs.map(doc => ({
+        console.log('✅ [History] Firestore query successful, found', snapshot.docs.length, 'scans');
+        const firestoreScans = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
         })) as NutritionScan[];
-      } catch (firestoreError) {
-        console.warn('Firestore unavailable, using localStorage:', firestoreError);
+        console.log('📋 [History] Returning Firestore scans:', firestoreScans);
+        return firestoreScans;
+      } catch (firestoreError: any) {
+        console.error('❌ [History] Firestore error details:', {
+          message: firestoreError.message,
+          code: firestoreError.code,
+          name: firestoreError.name,
+          stack: firestoreError.stack
+        });
+        console.warn('⚠️ [History] Firestore unavailable, using localStorage:', firestoreError);
         
         // Fallback to localStorage
         const localScans = JSON.parse(localStorage.getItem('nutritionScans') || '[]');
-        return localScans
+        const filteredScans = localScans
           .filter((scan: any) => scan.userId === user.id)
           .sort((a: any, b: any) => new Date(b.scannedAt).getTime() - new Date(a.scannedAt).getTime()) as NutritionScan[];
+        console.log('💾 [History] Returning localStorage scans:', filteredScans.length, 'scans');
+        return filteredScans;
       }
     },
     enabled: !!user,
